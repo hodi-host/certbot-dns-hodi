@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "certbot-dns-hodi"
+dynamic = ["version"]
+description = "Hodi DNS Authenticator plugin for Certbot"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Hodi", email = "support@hodi.host" }]
+requires-python = ">=3.10"
+dependencies = [
+    "certbot>=2.0",
+    "requests>=2.25",
+]
+keywords = ["certbot", "letsencrypt", "acme", "dns-01", "hodi"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Plugins",
+    "Intended Audience :: System Administrators",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Internet :: Name Service (DNS)",
+    "Topic :: Security",
+    "Topic :: System :: Systems Administration",
+]
+
+[project.urls]
+Homepage = "https://github.com/hodi-host/certbot-dns-hodi"
+Issues = "https://github.com/hodi-host/certbot-dns-hodi/issues"
+"API keys" = "https://hodi.host/api/keys/"
+
+[project.entry-points."certbot.plugins"]
+dns-hodi = "certbot_dns_hodi._internal.dns_hodi:Authenticator"
+
+[tool.setuptools.dynamic]
+version = { attr = "certbot_dns_hodi.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+certbot_dns_hodi = ["py.typed"]
