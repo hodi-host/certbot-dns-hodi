@@ -89,8 +89,9 @@ class HodiClientTest(unittest.TestCase):
         self.assertEqual(self.api.zones["example.com"]["records"][0]["name"], "_acme-challenge.www")
         tried = [c[1] for c in self.api.calls if c[0] == "GET"]
         self.assertIn("https://api.test/v1/domains/www.example.com/dns", tried)
-        # The zone the API reported is used afterwards, not the guess.
-        self.assertTrue(tried[-1].endswith("/domains/example.com/dns"))
+        # The zone the API reported is used for the write, not the guess.
+        patched = [c[1] for c in self.api.calls if c[0] == "PATCH"]
+        self.assertEqual(patched, ["https://api.test/v1/domains/example.com/dns"])
 
     def test_two_values_same_name(self) -> None:
         self.client.add_txt_record("example.com", "_acme-challenge.example.com", "apex")
@@ -98,6 +99,13 @@ class HodiClientTest(unittest.TestCase):
         self.assertEqual(sorted(self.values()), ["apex", "wild"])
         self.client.del_txt_record("example.com", "_acme-challenge.example.com", "apex")
         self.assertEqual(self.values(), ["wild"])
+
+    def test_one_read_per_change(self) -> None:
+        self.client.add_txt_record("example.com", "_acme-challenge.example.com", "v1")
+        self.assertEqual([c[0] for c in self.api.calls], ["GET", "PATCH"])
+        self.api.calls.clear()
+        self.client.del_txt_record("example.com", "_acme-challenge.example.com", "v1")
+        self.assertEqual([c[0] for c in self.api.calls], ["GET", "PATCH"])
 
     def test_add_is_idempotent(self) -> None:
         self.client.add_txt_record("example.com", "_acme-challenge.example.com", "v1")

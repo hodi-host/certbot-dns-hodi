@@ -85,10 +85,11 @@ class _HodiClient:
     def add_txt_record(self, domain: str, record_name: str, record_content: str) -> None:
         """Adds the TXT record, unless it is already there."""
         name = record_name.lower().rstrip(".")
-        zone = self._find_zone(domain, name)
+        zone, listing = self._find_zone(domain, name)
         try:
             for attempt in range(RETRIES):
-                serial, records = self._list(zone, name)
+                # The zone lookup already read the records: only a retry reads them again.
+                serial, records = listing if attempt == 0 else self._list(zone, name)
                 if self._line_of(records, record_content) is not None:
                     logger.debug("TXT record already present")
                     return
@@ -106,9 +107,9 @@ class _HodiClient:
         """Removes the TXT record holding this value. Never fails: logs instead."""
         name = record_name.lower().rstrip(".")
         try:
-            zone = self._find_zone(domain, name)
+            zone, listing = self._find_zone(domain, name)
             for attempt in range(RETRIES):
-                serial, records = self._list(zone, name)
+                serial, records = listing if attempt == 0 else self._list(zone, name)
                 line = self._line_of(records, record_content)
                 if line is None:
                     logger.debug("TXT record not found, nothing to remove")
@@ -121,8 +122,10 @@ class _HodiClient:
         except (errors.PluginError, _HodiApiError) as e:
             logger.warning("Could not remove the TXT record %s: %s", name, e)
 
-    def _find_zone(self, domain: str, record_name: str) -> str:
-        """The Hodi zone holding the record: the longest candidate the API knows."""
+    def _find_zone(self, domain: str,
+                   record_name: str) -> Tuple[str, Tuple[str, List[dict]]]:
+        """The Hodi zone holding the record (the longest candidate the API knows), with the
+        serial and TXT records of that name read on the way."""
         for guess in dns_common.base_domain_name_guesses(domain):
             if "." not in guess:
                 continue
@@ -130,7 +133,7 @@ class _HodiClient:
                 data = self._request("GET", f"/domains/{guess}/dns",
                                      params={"type": "TXT", "name": record_name})
                 # The API answers with the zone it really used (it drops a leading "www.").
-                return str(data.get("zone") or guess)
+                return str(data.get("zone") or guess), self._listing(data)
             except _HodiApiError as e:
                 # not_found = not one of this key's zones; anything else stops the search.
                 if e.code != "not_found":
@@ -141,8 +144,11 @@ class _HodiClient:
             f"reachable with this API key.")
 
     def _list(self, zone: str, name: str) -> Tuple[str, List[dict]]:
-        data = self._request("GET", f"/domains/{zone}/dns",
-                             params={"type": "TXT", "name": name})
+        return self._listing(self._request("GET", f"/domains/{zone}/dns",
+                                           params={"type": "TXT", "name": name}))
+
+    @staticmethod
+    def _listing(data: dict) -> Tuple[str, List[dict]]:
         serial = str(data.get("serial") or "")
         if not serial:
             raise _HodiApiError(0, "invalid_response", "no zone serial in the answer")
